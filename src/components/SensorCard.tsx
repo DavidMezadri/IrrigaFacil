@@ -1,10 +1,12 @@
 import React from 'react';
-import { View, Text, StyleSheet } from 'react-native';
+import { View, Text, StyleSheet, TouchableOpacity } from 'react-native';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { Card } from './Card';
 import { theme } from '../styles/theme';
 import { Sensor, SensorReading } from '../types';
 import { getSensorTypeName, formatSensorValue } from '../utils/messageFormatter';
+import { useApp } from '../context/AppContext';
+import { useMQTT } from '../context/MQTTContext';
 
 interface SensorCardProps {
     sensor: Sensor;
@@ -12,6 +14,18 @@ interface SensorCardProps {
 }
 
 export const SensorCard: React.FC<SensorCardProps> = ({ sensor, latestReading }) => {
+    const { getSelectedFarm } = useApp();
+    const { readSensorValue, isConnected } = useMQTT();
+
+    const handleReadSensor = async () => {
+        const farm = getSelectedFarm();
+        if (!farm) return;
+        try {
+            await readSensorValue(sensor.name, farm.mqttTopic);
+        } catch (e) {
+            console.error('Erro ao ler sensor:', e);
+        }
+    };
     const getSensorColor = () => {
         switch (sensor.type) {
             case 'humidity':
@@ -73,11 +87,19 @@ export const SensorCard: React.FC<SensorCardProps> = ({ sensor, latestReading })
             {latestReading ? (
                 <View style={styles.readingContainer}>
                     <Text style={styles.value}>
-                        {formatSensorValue(latestReading.value, sensor.unit)}
+                        {formatSensorValue(latestReading.value, sensor.type)}
                     </Text>
                     <Text style={styles.timestamp}>
                         {getTimeAgo(latestReading.timestamp)}
                     </Text>
+                    <TouchableOpacity
+                        style={styles.readButton}
+                        onPress={handleReadSensor}
+                        disabled={!isConnected}
+                    >
+                        <MaterialCommunityIcons name="refresh" size={18} color="#FFF" />
+                        <Text style={styles.readButtonText}>Ler</Text>
+                    </TouchableOpacity>
                 </View>
             ) : (
                 <View style={styles.readingContainer}>
@@ -132,6 +154,22 @@ const styles = StyleSheet.create({
     timestamp: {
         fontSize: theme.fontSize.sm,
         color: theme.colors.textMuted,
+        marginBottom: theme.spacing.md,
+    },
+    readButton: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        justifyContent: 'center',
+        backgroundColor: theme.colors.primary,
+        paddingVertical: theme.spacing.sm,
+        paddingHorizontal: theme.spacing.md,
+        borderRadius: theme.borderRadius.sm,
+        gap: 6,
+    },
+    readButtonText: {
+        color: '#FFF',
+        fontSize: theme.fontSize.sm,
+        fontWeight: theme.fontWeight.semibold,
     },
     noData: {
         fontSize: theme.fontSize.md,

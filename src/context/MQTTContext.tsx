@@ -15,7 +15,7 @@ interface MQTTContextType {
     publishCommand: (equipType: 'pump' | 'sector', equipament: string, action: 'on' | 'off', topic: string, opts?: { nodeId?: number; stop?: string }) => Promise<void>;
     publishGpioCommand: (
         mqttAction: 'create' | 'update' | 'delete' | 'deleteAll' | 'getAll',
-        equipType: 'pump' | 'sector',
+        equipType: 'pump' | 'sector' | 'sensor',
         equipament: string,
         topic: string,
         farmName: string,
@@ -24,6 +24,7 @@ interface MQTTContextType {
     publishSchedule: (mqttAction: 'create' | 'update' | 'getAll' | 'deleteAll', schedule: Schedule, topic: string) => Promise<void>;
     publishDeleteSchedule: (scheduleId: string, topic: string) => Promise<void>;
     publishGetAll: () => Promise<void>;
+    readSensorValue: (sensorName: string, topic: string) => Promise<void>;
     subscribeToSensor: (topic: string) => Promise<void>;
     subscribeToDeviceStatus: (topic: string) => Promise<void>;
     publishDeleteAllGpios: () => Promise<void>;
@@ -296,7 +297,7 @@ export const MQTTProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
      */
     const publishGpioCommand = async (
         mqttAction: 'create' | 'update' | 'delete' | 'deleteAll' | 'getAll',
-        equipType: 'pump' | 'sector',
+        equipType: 'pump' | 'sector' | 'sensor',
         equipament: string,
         topic: string,
         farmName: string,
@@ -359,6 +360,32 @@ export const MQTTProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
         setTimeout(() => {
             setSyncStatus((prev) => (prev === 'pending' ? 'error' : prev));
         }, 10000);
+    };
+
+    /**
+     * Read a sensor value from the node
+     */
+    const readSensorValue = async (sensorName: string, topic: string): Promise<void> => {
+        const selectedFarm = state.farms.find((f) => f.id === state.selectedFarmId);
+        if (!selectedFarm) throw new Error('No farm selected');
+        if (!mqttService.isConnected()) throw new Error('MQTT not connected');
+
+        const message = {
+            farmId: selectedFarm.name,
+            type: 'command',
+            action: 'readSensor',
+            timestamp: getTimestamp(),
+            payload: {
+                nodeId: 1,
+                type: '',
+                equipament: sensorName,
+                state: '',
+                start: '',
+                stop: ''
+            }
+        };
+        await mqttService.publish(topic, JSON.stringify(message));
+        console.log('[MQTT] readSensor sent for:', sensorName);
     };
 
     /**
@@ -500,6 +527,7 @@ export const MQTTProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
                 publishSchedule,
                 publishDeleteSchedule,
                 publishGetAll,
+                readSensorValue,
                 publishDeleteAllGpios,
                 publishDeleteAllSchedules,
                 subscribeToSensor,

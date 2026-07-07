@@ -7,13 +7,13 @@ import { useMQTT } from '../context/MQTTContext';
 import { Button } from '../components/Button';
 import { theme } from '../styles/theme';
 import { Sensor, SensorType } from '../types';
-import { generateId, getSensorTypeName, getDefaultUnit } from '../utils/messageFormatter';
+import { generateId, getSensorTypeName } from '../utils/messageFormatter';
 
 type Props = NativeStackScreenProps<any, 'SensorForm'>;
 
 export const SensorFormScreen: React.FC<Props> = ({ navigation, route }) => {
     const { state, dispatch, getSelectedFarm } = useApp();
-    const { isConnected } = useMQTT();
+    const { isConnected, publishGpioCommand } = useMQTT();
     const { sensorId } = route.params || {};
     const isEditing = !!sensorId;
     const selectedFarm = getSelectedFarm();
@@ -22,15 +22,15 @@ export const SensorFormScreen: React.FC<Props> = ({ navigation, route }) => {
 
     const [name, setName] = useState(existingSensor?.name || '');
     const [type, setType] = useState<SensorType>(existingSensor?.type || 'humidity');
-    const [unit, setUnit] = useState(existingSensor?.unit || '%');
     const [description, setDescription] = useState(existingSensor?.description || '');
+    const [nodeId, setNodeId] = useState(String(existingSensor?.nodeId ?? 1));
+    const [gpioPin, setGpioPin] = useState(String(existingSensor?.gpioPin ?? ''));
 
     const handleTypeChange = (newType: SensorType) => {
         setType(newType);
-        setUnit(getDefaultUnit(newType));
     };
 
-    const handleSave = () => {
+    const handleSave = async () => {
         if (!isConnected) {
             Alert.alert('Sem conexão', 'Conecte ao broker MQTT antes de criar ou editar um sensor.');
             return;
@@ -40,8 +40,12 @@ export const SensorFormScreen: React.FC<Props> = ({ navigation, route }) => {
             return;
         }
 
-        if (!name.trim() || !unit.trim()) {
-            Alert.alert('Erro', 'Preencha todos os campos obrigatórios');
+        if (!name.trim()) {
+            Alert.alert('Erro', 'Preencha o nome do sensor');
+            return;
+        }
+        if (!isEditing && !gpioPin.trim()) {
+            Alert.alert('Erro', 'Informe o pino GPIO para criar o sensor');
             return;
         }
 
@@ -50,8 +54,9 @@ export const SensorFormScreen: React.FC<Props> = ({ navigation, route }) => {
             farmId: selectedFarm.id,
             name: name.trim(),
             type,
-            unit: unit.trim(),
             description: description.trim() || undefined,
+            nodeId: Number(nodeId) || 1,
+            gpioPin: gpioPin.trim() ? Number(gpioPin) : undefined,
             createdAt: existingSensor?.createdAt || new Date().toISOString(),
             updatedAt: new Date().toISOString(),
         };
@@ -60,6 +65,28 @@ export const SensorFormScreen: React.FC<Props> = ({ navigation, route }) => {
             dispatch({ type: 'UPDATE_SENSOR', payload: sensor });
         } else {
             dispatch({ type: 'ADD_SENSOR', payload: sensor });
+        }
+
+        // Publish MQTT GPIO command
+        if (isConnected) {
+            try {
+                const topic = selectedFarm.mqttTopic;
+                const farmName = selectedFarm.name;
+                if (isEditing) {
+                    await publishGpioCommand('update', 'sensor', existingSensor!.name, topic, farmName, {
+                        nodeId: sensor.nodeId,
+                        gpioPin: sensor.gpioPin,
+                        newName: sensor.name !== existingSensor?.name ? sensor.name : undefined,
+                    });
+                } else {
+                    await publishGpioCommand('create', 'sensor', sensor.name, topic, farmName, {
+                        nodeId: sensor.nodeId,
+                        gpioPin: sensor.gpioPin,
+                    });
+                }
+            } catch (e) {
+                console.error('Erro ao publicar sensor:', e);
+            }
         }
 
         navigation.goBack();
@@ -94,13 +121,24 @@ export const SensorFormScreen: React.FC<Props> = ({ navigation, route }) => {
                 </Picker>
             </View>
 
-            <Text style={styles.label}>Unidade *</Text>
+            <Text style={styles.label}>Nó (Node ID) *</Text>
             <TextInput
                 style={styles.input}
-                value={unit}
-                onChangeText={setUnit}
-                placeholder="Ex: %, °C, km/h"
+                value={nodeId}
+                onChangeText={setNodeId}
+                placeholder="Ex: 0, 1, 2"
                 placeholderTextColor={theme.colors.textMuted}
+                keyboardType="numeric"
+            />
+
+            <Text style={styles.label}>Pino GPIO *</Text>
+            <TextInput
+                style={styles.input}
+                value={gpioPin}
+                onChangeText={setGpioPin}
+                placeholder="Ex: 4, 14, 32"
+                placeholderTextColor={theme.colors.textMuted}
+                keyboardType="numeric"
             />
 
             <Text style={styles.label}>Descrição</Text>

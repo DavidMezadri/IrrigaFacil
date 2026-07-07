@@ -48,8 +48,9 @@ export interface Sensor {
   farmId: string;
   name: string;
   type: SensorType;
-  unit: string;
   description?: string;
+  nodeId?: number;
+  gpioPin?: number;
   createdAt: string;
   updatedAt: string;
 }
