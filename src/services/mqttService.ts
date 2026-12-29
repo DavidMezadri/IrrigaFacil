@@ -6,12 +6,19 @@ export class MQTTService {
     private config: MQTTConfig | null = null;
     private messageHandlers: Map<string, (topic: string, message: string) => void> = new Map();
     private connectionStatusCallback: ((connected: boolean) => void) | null = null;
+    private pending: { key: string; promise: Promise<void> } | null = null;
 
     /**
      * Connect to MQTT broker
      */
     connect(config: MQTTConfig, onConnectionChange?: (connected: boolean) => void): Promise<void> {
-        return new Promise((resolve, reject) => {
+        // Reuse an attempt already in progress for the same broker instead of killing it
+        const key = JSON.stringify(config);
+        if (this.pending?.key === key) {
+            return this.pending.promise;
+        }
+
+        const promise = new Promise<void>((resolve, reject) => {
             try {
                 this.config = config;
                 this.connectionStatusCallback = onConnectionChange || null;
@@ -52,7 +59,7 @@ export class MQTTService {
                     clientId: config.clientId,
                     clean: true,
                     reconnectPeriod: 0, // Disable auto-reconnect to prevent infinite loop
-                    connectTimeout: 10000, // 10 second timeout
+                    connectTimeout: 30000, // public brokers can take more than 10 s
                 };
 
                 if (config.username) {
@@ -65,54 +72,64 @@ export class MQTTService {
 
                 console.log('Connecting to MQTT broker:', fullUrl);
                 console.log('MQTT options:', { ...options, password: options.password ? '***' : undefined });
-                this.client = mqtt.connect(fullUrl, options);
+                const client = mqtt.connect(fullUrl, options);
+                this.client = client;
 
-                this.client.on('connect', () => {
-                    console.log('MQTT connected successfully');
-                    if (this.connectionStatusCallback) {
-                        this.connectionStatusCallback(true);
+                // Events from a replaced client must not affect the current one
+                const isCurrent = () => this.client === client;
+                const notify = (connected: boolean) => {
+                    if (isCurrent()) {
+                        this.connectionStatusCallback?.(connected);
                     }
+                };
+
+                const fail = (error: Error) => {
+                    clearTimeout(timeoutId);
+                    if (isCurrent()) {
+                        this.disconnect();
+                    }
+                    reject(error);
+                };
+
+                // Timeout if connection doesn't succeed within 30 seconds
+                const timeoutId = setTimeout(() => {
+                    const errorMsg = 'MQTT connection timeout. Ensure your broker supports WebSockets on the specified port.';
+                    console.warn(errorMsg);
+                    fail(new Error(errorMsg));
+                }, 30000);
+
+                client.on('connect', () => {
+                    clearTimeout(timeoutId);
+                    console.log('MQTT connected successfully');
+                    notify(true);
                     resolve();
                 });
 
-                this.client.on('error', (error) => {
+                client.on('error', (error) => {
                     console.warn('MQTT connection error:', error);
-                    if (this.connectionStatusCallback) {
-                        this.connectionStatusCallback(false);
-                    }
-                    reject(error);
+                    notify(false);
+                    fail(error);
                 });
 
-                this.client.on('close', () => {
+                client.on('close', () => {
                     console.log('MQTT connection closed');
-                    if (this.connectionStatusCallback) {
-                        this.connectionStatusCallback(false);
-                    }
+                    notify(false);
+                    // No effect if the promise was already resolved
+                    clearTimeout(timeoutId);
+                    reject(new Error('MQTT connection closed'));
                 });
 
-                this.client.on('offline', () => {
+                client.on('offline', () => {
                     console.log('MQTT client offline');
-                    if (this.connectionStatusCallback) {
-                        this.connectionStatusCallback(false);
-                    }
+                    notify(false);
                 });
 
-                this.client.on('reconnect', () => {
+                client.on('reconnect', () => {
                     console.log('MQTT reconnecting...');
                 });
 
-                // Timeout if connection doesn't succeed within 10 seconds
-                setTimeout(() => {
-                    if (this.client && !this.client.connected) {
-                        const errorMsg = 'MQTT connection timeout. Ensure your broker supports WebSockets on the specified port.';
-                        console.warn(errorMsg);
-                        this.disconnect();
-                        reject(new Error(errorMsg));
-                    }
-                }, 10000);
-
                 // Message handler
-                this.client.on('message', (topic, payload) => {
+                client.on('message', (topic, payload) => {
                     const message = payload.toString();
                     console.log('MQTT message received:', topic, message);
 
@@ -126,12 +143,22 @@ export class MQTTService {
                 reject(error);
             }
         });
+
+        this.pending = { key, promise };
+        const clearPending = () => {
+            if (this.pending?.promise === promise) {
+                this.pending = null;
+            }
+        };
+        promise.then(clearPending, clearPending);
+        return promise;
     }
 
     /**
      * Disconnect from MQTT broker
      */
     disconnect(): void {
+        this.pending = null;
         if (this.client) {
             console.log('Disconnecting from MQTT broker');
             this.client.end(true);

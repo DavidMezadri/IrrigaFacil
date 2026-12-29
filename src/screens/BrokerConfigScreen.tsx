@@ -80,17 +80,18 @@ export const BrokerConfigScreen: React.FC<Props> = ({ navigation }) => {
                         >
                             <Text style={styles.quickConfigText}>HiveMQ Cloud (WS)</Text>
                         </TouchableOpacity>
-                        <TouchableOpacity
-                            style={[styles.quickConfigButton, { marginLeft: 10 }]}
-                            onPress={() => {
-                                setBrokerUrl('ws://test.mosquitto.org/mqtt');
-                                setPort('8080');
-                                Alert.alert('Configurado', 'Configuração do Mosquitto (WebSocket) aplicada!');
-                            }}
-                        >
-                            <Text style={styles.quickConfigText}>Mosquitto (WS)</Text>
-                        </TouchableOpacity>
                     </View>
+
+                    <Button
+                        title="Preencher test.mosquitto.org"
+                        onPress={() => {
+                            setBrokerUrl('ws://test.mosquitto.org/mqtt');
+                            setPort('8080');
+                            setUsername('');
+                            setPassword('');
+                        }}
+                        variant="primary"
+                    />
 
                     <Text style={styles.label}>URL do Broker *</Text>
                     <TextInput

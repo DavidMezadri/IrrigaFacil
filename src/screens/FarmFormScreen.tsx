@@ -100,6 +100,17 @@ export const FarmFormScreen: React.FC<Props> = ({ navigation, route }) => {
                         placeholder="Ex: São Paulo, SP"
                         placeholderTextColor={theme.colors.textMuted}
                     />
+
+                    <Button
+                        title="Preencher tópicos de teste"
+                        onPress={() => {
+                            setMqttTopic('davidjordana/testerele');
+                            setMqttLogTopic('davidjordana/logs');
+                        }}
+                        variant="secondary"
+                        style={styles.fillButton}
+                    />
+
                     <Text style={styles.label}>Tópico MQTT *</Text>
                     <TextInput
                         style={styles.input}
@@ -183,6 +194,9 @@ const styles = StyleSheet.create({
         padding: theme.spacing.md,
         fontSize: theme.fontSize.md,
         color: theme.colors.text,
+    },
+    fillButton: {
+        marginTop: theme.spacing.md,
     },
     buttonContainer: {
         marginTop: theme.spacing.lg,
