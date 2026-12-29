@@ -23,7 +23,7 @@ type RootStackParamList = {
 type Props = NativeStackScreenProps<RootStackParamList, 'Dashboard'>;
 
 export const DashboardScreen: React.FC<Props> = ({ navigation }) => {
-    const { state, getSelectedFarm, getFarmPumps, getFarmSectors, getFarmSensors, getLatestSensorReading } = useApp();
+    const { state, dispatch, getSelectedFarm, getFarmPumps, getFarmSectors, getFarmSensors, getLatestSensorReading } = useApp();
     const { isConnected, publishDeleteAllGpios, publishDeleteAllSchedules } = useMQTT();
 
     const selectedFarm = getSelectedFarm();
@@ -177,13 +177,22 @@ export const DashboardScreen: React.FC<Props> = ({ navigation }) => {
                             }
                             Alert.alert(
                                 '⚠️ Excluir Todos GPIOs',
-                                'Todos os pinos GPIO (bombas e setores) serão removidos do nó físico. Esta ação não pode ser desfeita.\n\nDeseja continuar?',
+                                'Todos os pinos GPIO (bombas, setores e sensores) serão removidos do nó físico. Esta ação não pode ser desfeita.\n\nDeseja continuar?',
                                 [
                                     { text: 'Cancelar', style: 'cancel' },
                                     {
                                         text: 'Excluir Tudo',
                                         style: 'destructive',
-                                        onPress: () => publishDeleteAllGpios().catch(console.error),
+                                        onPress: async () => {
+                                            try {
+                                                await publishDeleteAllGpios();
+                                                dispatch({ type: 'SET_PUMPS', payload: state.pumps.filter((p) => p.farmId !== selectedFarm.id) });
+                                                dispatch({ type: 'SET_SECTORS', payload: state.sectors.filter((s) => s.farmId !== selectedFarm.id) });
+                                                dispatch({ type: 'SET_SENSORS', payload: state.sensors.filter((s) => s.farmId !== selectedFarm.id) });
+                                            } catch (e) {
+                                                console.error(e);
+                                            }
+                                        },
                                     }
                                 ]
                             );

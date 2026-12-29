@@ -48,8 +48,10 @@ export class MQTTService {
 
                 const fullUrl = `${cleanUrl}:${config.port}${path}`;
 
+                // Sufixo único por tentativa: evita travar esperando CONNACK se a sessão
+                // anterior com o mesmo clientId ainda não foi liberada pelo broker (reconexão rápida)
                 const options: mqtt.IClientOptions = {
-                    clientId: config.clientId,
+                    clientId: `${config.clientId}_${Date.now().toString(36)}`,
                     clean: true,
                     reconnectPeriod: 0, // Disable auto-reconnect to prevent infinite loop
                     connectTimeout: 10000, // 10 second timeout
@@ -66,9 +68,23 @@ export class MQTTService {
                 console.log('Connecting to MQTT broker:', fullUrl);
                 console.log('MQTT options:', { ...options, password: options.password ? '***' : undefined });
                 this.client = mqtt.connect(fullUrl, options);
+                let settled = false;
+
+                // Timeout if connection doesn't succeed within 10 seconds
+                const timeoutId = setTimeout(() => {
+                    if (this.client && !this.client.connected && !settled) {
+                        settled = true;
+                        const errorMsg = 'MQTT connection timeout. Ensure your broker supports WebSockets on the specified port.';
+                        console.warn(errorMsg);
+                        this.disconnect();
+                        reject(new Error(errorMsg));
+                    }
+                }, 10000);
 
                 this.client.on('connect', () => {
                     console.log('MQTT connected successfully');
+                    clearTimeout(timeoutId);
+                    settled = true;
                     if (this.connectionStatusCallback) {
                         this.connectionStatusCallback(true);
                     }
@@ -76,15 +92,19 @@ export class MQTTService {
                 });
 
                 this.client.on('error', (error) => {
-                    console.warn('MQTT connection error:', error);
+                    console.warn('MQTT connection error:', error?.message ?? error);
                     if (this.connectionStatusCallback) {
                         this.connectionStatusCallback(false);
                     }
-                    reject(error);
+                    if (!settled) {
+                        settled = true;
+                        clearTimeout(timeoutId);
+                        reject(error);
+                    }
                 });
 
                 this.client.on('close', () => {
-                    console.log('MQTT connection closed');
+                    console.log('MQTT connection closed (settled:', settled, ')');
                     if (this.connectionStatusCallback) {
                         this.connectionStatusCallback(false);
                     }
@@ -100,16 +120,6 @@ export class MQTTService {
                 this.client.on('reconnect', () => {
                     console.log('MQTT reconnecting...');
                 });
-
-                // Timeout if connection doesn't succeed within 10 seconds
-                setTimeout(() => {
-                    if (this.client && !this.client.connected) {
-                        const errorMsg = 'MQTT connection timeout. Ensure your broker supports WebSockets on the specified port.';
-                        console.warn(errorMsg);
-                        this.disconnect();
-                        reject(new Error(errorMsg));
-                    }
-                }, 10000);
 
                 // Message handler
                 this.client.on('message', (topic, payload) => {

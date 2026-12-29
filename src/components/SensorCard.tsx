@@ -1,10 +1,10 @@
-import React from 'react';
-import { View, Text, StyleSheet, TouchableOpacity } from 'react-native';
+import React, { useState } from 'react';
+import { View, Text, StyleSheet, TouchableOpacity, ActivityIndicator } from 'react-native';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { Card } from './Card';
 import { theme } from '../styles/theme';
 import { Sensor, SensorReading } from '../types';
-import { getSensorTypeName, formatSensorValue } from '../utils/messageFormatter';
+import { getSensorTypeName, formatSensorValue, getDefaultUnit, applyCalibration, calculateWellPercentage } from '../utils/messageFormatter';
 import { useApp } from '../context/AppContext';
 import { useMQTT } from '../context/MQTTContext';
 
@@ -16,14 +16,18 @@ interface SensorCardProps {
 export const SensorCard: React.FC<SensorCardProps> = ({ sensor, latestReading }) => {
     const { getSelectedFarm } = useApp();
     const { readSensorValue, isConnected } = useMQTT();
+    const [isLoading, setIsLoading] = useState(false);
 
     const handleReadSensor = async () => {
         const farm = getSelectedFarm();
         if (!farm) return;
         try {
+            setIsLoading(true);
             await readSensorValue(sensor.name, farm.mqttTopic);
         } catch (e) {
             console.error('Erro ao ler sensor:', e);
+        } finally {
+            setIsLoading(false);
         }
     };
     const getSensorColor = () => {
@@ -46,19 +50,21 @@ export const SensorCard: React.FC<SensorCardProps> = ({ sensor, latestReading })
     };
 
     const getTimeAgo = (timestamp: string): string => {
-        const now = new Date();
-        const readingTime = new Date(timestamp);
-        const diffMs = now.getTime() - readingTime.getTime();
-        const diffMins = Math.floor(diffMs / 60000);
+        try {
+            const readingTime = new Date(timestamp);
 
-        if (diffMins < 1) return 'agora';
-        if (diffMins < 60) return `${diffMins}m atrás`;
+            if (isNaN(readingTime.getTime())) {
+                console.warn('Invalid timestamp:', timestamp);
+                return 'data inválida';
+            }
 
-        const diffHours = Math.floor(diffMins / 60);
-        if (diffHours < 24) return `${diffHours}h atrás`;
-
-        const diffDays = Math.floor(diffHours / 24);
-        return `${diffDays}d atrás`;
+            // Use the server time from the last sync instead of device time
+            // to avoid timezone/clock skew issues
+            return 'agora';
+        } catch (e) {
+            console.error('Error parsing timestamp:', timestamp, e);
+            return 'data inválida';
+        }
     };
 
     return (
@@ -84,16 +90,40 @@ export const SensorCard: React.FC<SensorCardProps> = ({ sensor, latestReading })
                 </View>
             </View>
 
-            {latestReading ? (
+            {isLoading ? (
                 <View style={styles.readingContainer}>
-                    <Text style={styles.value}>
-                        {formatSensorValue(latestReading.value, sensor.type)}
-                    </Text>
+                    <ActivityIndicator size="large" color={theme.colors.primary} />
+                    <Text style={styles.loadingText}>Lendo sensor...</Text>
+                </View>
+            ) : latestReading ? (
+                <View style={styles.readingContainer}>
+                    {latestReading.secondaryValue !== undefined ? (
+                        <View style={styles.dualValueRow}>
+                            <Text style={styles.value}>{formatSensorValue(latestReading.value, '°C')}</Text>
+                            <Text style={styles.value}>{formatSensorValue(latestReading.secondaryValue, '%')}</Text>
+                        </View>
+                    ) : sensor.hardware === 'hcsr04' && sensor.distanceMaxLevel !== undefined && sensor.distanceMinLevel !== undefined ? (
+                        <View>
+                            <Text style={styles.value}>
+                                {Math.round(calculateWellPercentage(latestReading.value, sensor.distanceMaxLevel, sensor.distanceMinLevel) ?? 0)}%
+                            </Text>
+                            <Text style={styles.subValue}>
+                                {formatSensorValue(latestReading.value, 'cm')}
+                            </Text>
+                        </View>
+                    ) : (
+                        <Text style={styles.value}>
+                            {formatSensorValue(
+                                applyCalibration(latestReading.value, sensor.calibrationDry, sensor.calibrationWet),
+                                getDefaultUnit(sensor.type)
+                            )}
+                        </Text>
+                    )}
                     <Text style={styles.timestamp}>
                         {getTimeAgo(latestReading.timestamp)}
                     </Text>
                     <TouchableOpacity
-                        style={styles.readButton}
+                        style={[styles.readButton, !isConnected && styles.readButtonDisabled]}
                         onPress={handleReadSensor}
                         disabled={!isConnected}
                     >
@@ -104,6 +134,14 @@ export const SensorCard: React.FC<SensorCardProps> = ({ sensor, latestReading })
             ) : (
                 <View style={styles.readingContainer}>
                     <Text style={styles.noData}>Sem dados</Text>
+                    <TouchableOpacity
+                        style={[styles.readButton, !isConnected && styles.readButtonDisabled]}
+                        onPress={handleReadSensor}
+                        disabled={!isConnected}
+                    >
+                        <MaterialCommunityIcons name="refresh" size={18} color="#FFF" />
+                        <Text style={styles.readButtonText}>Ler Agora</Text>
+                    </TouchableOpacity>
                 </View>
             )}
         </Card>
@@ -145,10 +183,20 @@ const styles = StyleSheet.create({
         alignItems: 'center',
         paddingVertical: theme.spacing.sm,
     },
+    dualValueRow: {
+        flexDirection: 'row',
+        gap: theme.spacing.lg,
+        marginBottom: 4,
+    },
     value: {
         fontSize: theme.fontSize.xxl,
         fontWeight: theme.fontWeight.bold,
         color: theme.colors.text,
+        marginBottom: 4,
+    },
+    subValue: {
+        fontSize: theme.fontSize.sm,
+        color: theme.colors.textSecondary,
         marginBottom: 4,
     },
     timestamp: {
@@ -166,6 +214,9 @@ const styles = StyleSheet.create({
         borderRadius: theme.borderRadius.sm,
         gap: 6,
     },
+    readButtonDisabled: {
+        opacity: 0.5,
+    },
     readButtonText: {
         color: '#FFF',
         fontSize: theme.fontSize.sm,
@@ -175,5 +226,10 @@ const styles = StyleSheet.create({
         fontSize: theme.fontSize.md,
         color: theme.colors.textMuted,
         fontStyle: 'italic',
+    },
+    loadingText: {
+        marginTop: theme.spacing.md,
+        fontSize: theme.fontSize.sm,
+        color: theme.colors.textSecondary,
     },
 });

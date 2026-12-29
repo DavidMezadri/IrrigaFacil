@@ -43,6 +43,8 @@ export interface Sector {
   updatedAt: string;
 }
 
+export type SensorHardware = 'analog' | 'dht11' | 'dht22' | 'hcsr04' | 'hw103';
+
 export interface Sensor {
   id: string;
   farmId: string;
@@ -50,7 +52,13 @@ export interface Sensor {
   type: SensorType;
   description?: string;
   nodeId?: number;
-  gpioPin?: number;
+  gpioPin?: number;      // pino único (DHT) ou TRIGGER (HC-SR04)
+  echoPin?: number;      // só usado pelo HC-SR04
+  hardware?: SensorHardware;
+  calibrationDry?: number;  // leitura crua do ADC com sonda seca/ao ar (= 0%)
+  calibrationWet?: number;  // leitura crua do ADC com sonda em água (= 100%)
+  distanceMaxLevel?: number;  // distância quando poço está cheio (HC-SR04) em cm
+  distanceMinLevel?: number;  // distância quando poço está vazio (HC-SR04) em cm
   createdAt: string;
   updatedAt: string;
 }
@@ -58,6 +66,7 @@ export interface Sensor {
 export interface SensorReading {
   sensorId: string;
   value: number;
+  secondaryValue?: number; // umidade, quando o sensor é DHT-11/DHT-22 (value = temperatura)
   timestamp: string;
 }
 
@@ -80,6 +89,7 @@ export type SensorType =
   | 'rain'
   | 'soilMoisture'
   | 'pressure'
+  | 'distance'
   | 'custom';
 
 // Schedule types
@@ -113,9 +123,11 @@ export interface CommandMessage {
 /** Single GPIO entry returned by the node in a getAll response */
 export interface NodeGpio {
   nodeId: number;
-  type: 'pump' | 'sector';
+  type: 'pump' | 'sector' | 'sensor';
   equipament: string; // name
-  pin: number;        // GPIO pin
+  pin: number;        // GPIO pin (ou TRIGGER, se sensor hcsr04)
+  hardware?: SensorHardware; // só presente quando type === 'sensor'
+  echoPin?: number;           // só presente quando hardware === 'hcsr04'
 }
 
 /** Full payload inside a `type:"response"` / `action:"getAll"` MQTT message */
