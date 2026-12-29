@@ -24,15 +24,27 @@ export const SensorsScreen: React.FC<Props> = ({ navigation }) => {
     }
 
     const sensors = getFarmSensors(selectedFarm.id);
-    const { isConnected } = useMQTT();
+    const { isConnected, publishGpioCommand } = useMQTT();
 
     const handleDelete = (sensorId: string) => {
+        const sensor = sensors.find((s) => s.id === sensorId);
         Alert.alert('Confirmar Exclusão', 'Deseja excluir este sensor?', [
             { text: 'Cancelar', style: 'cancel' },
             {
                 text: 'Excluir',
                 style: 'destructive',
-                onPress: () => dispatch({ type: 'DELETE_SENSOR', payload: sensorId }),
+                onPress: async () => {
+                    dispatch({ type: 'DELETE_SENSOR', payload: sensorId });
+                    if (isConnected && sensor) {
+                        try {
+                            await publishGpioCommand('delete', 'sensor', sensor.name, selectedFarm.mqttTopic, selectedFarm.name, {
+                                nodeId: sensor.nodeId,
+                            });
+                        } catch (e) {
+                            console.error('MQTT GPIO delete error:', e);
+                        }
+                    }
+                },
             },
         ]);
     };

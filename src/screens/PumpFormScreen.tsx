@@ -48,7 +48,7 @@ export const PumpFormScreen: React.FC<Props> = ({ navigation, route }) => {
             name: name.trim(),
             description: description.trim() || undefined,
             status: existingPump?.status || 'unknown',
-            nodeId: Number(nodeId) || 1,
+            nodeId: nodeId.trim() !== '' ? Number(nodeId) : 1,
             gpioPin: gpioPin.trim() ? Number(gpioPin) : undefined,
             createdAt: existingPump?.createdAt || new Date().toISOString(),
             updatedAt: new Date().toISOString(),
@@ -110,12 +110,13 @@ export const PumpFormScreen: React.FC<Props> = ({ navigation, route }) => {
 
             <Text style={styles.label}>Node ID</Text>
             <TextInput
-                style={styles.input}
+                style={[styles.input, isEditing && styles.disabledInput]}
                 value={nodeId}
-                onChangeText={setNodeId}
+                onChangeText={!isEditing ? setNodeId : undefined}
                 placeholder="1"
                 placeholderTextColor={theme.colors.textMuted}
                 keyboardType="numeric"
+                editable={!isEditing}
             />
 
             <Text style={styles.label}>Pino GPIO {!isEditing && '*'}</Text>
@@ -164,6 +165,11 @@ const styles = StyleSheet.create({
         padding: theme.spacing.md,
         fontSize: theme.fontSize.md,
         color: theme.colors.text,
+    },
+    disabledInput: {
+        backgroundColor: theme.colors.textMuted,
+        opacity: 0.5,
+        color: theme.colors.textSecondary,
     },
     topicInfo: {
         fontSize: theme.fontSize.sm,

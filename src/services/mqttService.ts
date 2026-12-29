@@ -55,8 +55,10 @@ export class MQTTService {
 
                 const fullUrl = `${cleanUrl}:${config.port}${path}`;
 
+                // Sufixo único por tentativa: evita travar esperando CONNACK se a sessão
+                // anterior com o mesmo clientId ainda não foi liberada pelo broker (reconexão rápida)
                 const options: mqtt.IClientOptions = {
-                    clientId: config.clientId,
+                    clientId: `${config.clientId}_${Date.now().toString(36)}`,
                     clean: true,
                     reconnectPeriod: 0, // Disable auto-reconnect to prevent infinite loop
                     connectTimeout: 30000, // public brokers can take more than 10 s
@@ -106,7 +108,7 @@ export class MQTTService {
                 });
 
                 client.on('error', (error) => {
-                    console.warn('MQTT connection error:', error);
+                    console.warn('MQTT connection error:', error?.message ?? error);
                     notify(false);
                     fail(error);
                 });

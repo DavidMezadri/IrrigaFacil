@@ -82,6 +82,23 @@ export const BrokerConfigScreen: React.FC<Props> = ({ navigation }) => {
                         </TouchableOpacity>
                     </View>
 
+                    <TouchableOpacity
+                        style={styles.esp32ConfigButton}
+                        onPress={() => {
+                            setBrokerUrl('wss://04a5fd9b9bee4b8f93196295c4b1de07.s1.eu.hivemq.cloud/mqtt');
+                            setPort('8884');
+                            setUsername('sergiomezadri');
+                            setPassword('Mezadri1234');
+                            Alert.alert(
+                                'Configurado',
+                                'Configuração do HiveMQ Cloud (ESP32) aplicada!\n\nBroker: HiveMQ Cloud EU\nUsuário: sergiomezadri\nPorta: 8884 (WebSocket Seguro)'
+                            );
+                        }}
+                    >
+                        <MaterialCommunityIcons name="chip" size={20} color="#FFFFFF" style={{ marginRight: 8 }} />
+                        <Text style={styles.esp32ConfigText}>Auto-Preencher ESP32</Text>
+                    </TouchableOpacity>
+
                     <Button
                         title="Preencher test.mosquitto.org"
                         onPress={() => {
@@ -205,7 +222,7 @@ const styles = StyleSheet.create({
     },
     quickConfigContainer: {
         flexDirection: 'row',
-        marginBottom: theme.spacing.sm,
+        marginBottom: theme.spacing.md,
     },
     quickConfigButton: {
         flex: 1,
@@ -217,6 +234,22 @@ const styles = StyleSheet.create({
     quickConfigText: {
         color: '#FFFFFF',
         fontSize: theme.fontSize.sm,
+        fontWeight: theme.fontWeight.bold,
+    },
+    esp32ConfigButton: {
+        backgroundColor: '#4CAF50',
+        padding: theme.spacing.md,
+        borderRadius: theme.borderRadius.sm,
+        alignItems: 'center',
+        justifyContent: 'center',
+        flexDirection: 'row',
+        marginBottom: theme.spacing.md,
+        borderWidth: 2,
+        borderColor: '#45a049',
+    },
+    esp32ConfigText: {
+        color: '#FFFFFF',
+        fontSize: theme.fontSize.md,
         fontWeight: theme.fontWeight.bold,
     },
     helpBox: {

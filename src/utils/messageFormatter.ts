@@ -82,6 +82,7 @@ export const getSensorTypeName = (type: SensorType): string => {
         rain: 'Chuva',
         soilMoisture: 'Umidade do Solo',
         pressure: 'Pressão Atmosférica',
+        distance: 'Distância',
         custom: 'Personalizado',
     };
 
@@ -99,6 +100,7 @@ export const getDefaultUnit = (type: SensorType): string => {
         rain: 'mm',
         soilMoisture: '%',
         pressure: 'hPa',
+        distance: 'cm',
         custom: '',
     };
 
@@ -110,6 +112,32 @@ export const getDefaultUnit = (type: SensorType): string => {
  */
 export const formatSensorValue = (value: number, unit: string): string => {
     return `${value.toFixed(1)} ${unit}`;
+};
+
+/**
+ * Converte leitura crua do ADC (0-4095) para % usando calibração seco/molhado do sensor.
+ * Sem calibração, devolve o valor cru sem alterar (não é %).
+ */
+export const applyCalibration = (rawValue: number, dry?: number, wet?: number): number => {
+    if (dry === undefined || wet === undefined || dry === wet) return rawValue;
+    const percent = ((dry - rawValue) / (dry - wet)) * 100;
+    return Math.max(0, Math.min(100, percent));
+};
+
+/**
+ * Calculate well percentage based on distance measurement
+ * maxLevel = distance when full (100%), minLevel = distance when empty (0%)
+ */
+export const calculateWellPercentage = (
+    measuredDistance: number,
+    maxLevel?: number,
+    minLevel?: number
+): number | null => {
+    if (maxLevel === undefined || minLevel === undefined || maxLevel === minLevel) {
+        return null;
+    }
+    const percentage = ((minLevel - measuredDistance) / (minLevel - maxLevel)) * 100;
+    return Math.max(0, Math.min(100, percentage));
 };
 
 /**

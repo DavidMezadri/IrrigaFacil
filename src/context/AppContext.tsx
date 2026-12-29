@@ -172,18 +172,21 @@ const appReducer = (state: AppState, action: AppAction): AppState => {
             const { farmId, data } = action.payload;
             const now = new Date().toISOString();
 
-            // Upsert pumps & sectors from node gpios
+            // Upsert pumps, sectors & sensors from node gpios
             let pumps = [...state.pumps];
             let sectors = [...state.sectors];
+            let sensors = [...state.sensors];
             let schedules = [...state.schedules];
 
             if (data.gpios !== undefined) {
-                // Delete pumps and sectors from this farm that are not in the new gpios list
+                // Delete pumps, sectors and sensors from this farm that are not in the new gpios list
                 const incomingPumpKeys = new Set(data.gpios.filter(g => g.type === 'pump').map(g => g.equipament));
                 const incomingSectorKeys = new Set(data.gpios.filter(g => g.type === 'sector').map(g => g.equipament));
+                const incomingSensorKeys = new Set(data.gpios.filter(g => g.type === 'sensor').map(g => g.equipament));
 
                 pumps = pumps.filter(p => p.farmId !== farmId || incomingPumpKeys.has(p.name));
                 sectors = sectors.filter(s => s.farmId !== farmId || incomingSectorKeys.has(s.name));
+                sensors = sensors.filter(s => s.farmId !== farmId || incomingSensorKeys.has(s.name));
 
                 for (const gpio of data.gpios) {
                     if (gpio.type === 'pump') {
@@ -222,6 +225,31 @@ const appReducer = (state: AppState, action: AppAction): AppState => {
                                 updatedAt: now,
                             }];
                         }
+                    } else if (gpio.type === 'sensor') {
+                        const hardware = gpio.hardware ?? 'analog';
+                        const existing = sensors.find((s) => s.name === gpio.equipament && s.farmId === farmId);
+                        if (existing) {
+                            sensors = sensors.map((s) =>
+                                s.id === existing.id
+                                    ? { ...s, nodeId: gpio.nodeId, gpioPin: gpio.pin, echoPin: gpio.echoPin, hardware, updatedAt: now }
+                                    : s
+                            );
+                        } else {
+                            // Sensor descoberto no ESP32 mas ainda não conhecido pelo app: deriva o tipo pelo hardware
+                            const inferredType = hardware === 'dht11' || hardware === 'dht22' ? 'temperature' : hardware === 'hcsr04' ? 'distance' : hardware === 'hw103' ? 'soilMoisture' : 'custom';
+                            sensors = [...sensors, {
+                                id: generateId(),
+                                farmId,
+                                name: gpio.equipament,
+                                type: inferredType,
+                                nodeId: gpio.nodeId,
+                                gpioPin: gpio.pin,
+                                echoPin: gpio.echoPin,
+                                hardware,
+                                createdAt: now,
+                                updatedAt: now,
+                            }];
+                        }
                     }
                 }
             }
@@ -252,7 +280,7 @@ const appReducer = (state: AppState, action: AppAction): AppState => {
                 }
             }
 
-            return { ...state, pumps, sectors, schedules };
+            return { ...state, pumps, sectors, sensors, schedules };
         }
 
         case 'ADD_LOG_ENTRY':

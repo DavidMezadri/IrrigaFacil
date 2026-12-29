@@ -1,7 +1,7 @@
 import React, { createContext, useContext, useEffect, useRef, useState, ReactNode } from 'react';
 import { mqttService } from '../services/mqttService';
 import { useApp } from './AppContext';
-import { MQTTConfig, Schedule, NodeSyncPayload, LogEntry, LogLevel } from '../types';
+import { MQTTConfig, Schedule, NodeSyncPayload, LogEntry, LogLevel, SensorHardware } from '../types';
 import { parseSensorDataMessage, parseCommandResponse } from '../utils/messageFormatter';
 import { dbService, LogCategory } from '../services/dbService';
 
@@ -15,15 +15,16 @@ interface MQTTContextType {
     publishCommand: (equipType: 'pump' | 'sector', equipament: string, action: 'on' | 'off', topic: string, opts?: { nodeId?: number; stop?: string }) => Promise<void>;
     publishGpioCommand: (
         mqttAction: 'create' | 'update' | 'delete' | 'deleteAll' | 'getAll',
-        equipType: 'pump' | 'sector',
+        equipType: 'pump' | 'sector' | 'sensor',
         equipament: string,
         topic: string,
         farmName: string,
-        opts?: { nodeId?: number; gpioPin?: number; newName?: string }
+        opts?: { nodeId?: number; gpioPin?: number; echoPin?: number; newName?: string; sensorType?: SensorHardware }
     ) => Promise<void>;
     publishSchedule: (mqttAction: 'create' | 'update' | 'getAll' | 'deleteAll', schedule: Schedule, topic: string) => Promise<void>;
     publishDeleteSchedule: (scheduleId: string, topic: string) => Promise<void>;
     publishGetAll: () => Promise<void>;
+    readSensorValue: (sensorName: string, topic: string) => Promise<void>;
     subscribeToSensor: (topic: string) => Promise<void>;
     subscribeToDeviceStatus: (topic: string) => Promise<void>;
     publishDeleteAllGpios: () => Promise<void>;
@@ -35,6 +36,7 @@ const MQTTContext = createContext<MQTTContextType | undefined>(undefined);
 export const MQTTProvider: React.FC<{ children: ReactNode }> = ({ children }) => {
     const { state, dispatch } = useApp();
     const [syncStatus, setSyncStatus] = useState<SyncStatus>('idle');
+    const pendingSensorReadingsRef = useRef<Map<string, { resolve: () => void; reject: (err: Error) => void; timeout: ReturnType<typeof setTimeout> }>>(new Map());
 
     useEffect(() => {
         // Register message handler
@@ -70,6 +72,45 @@ export const MQTTProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
                     setTimeout(() => setSyncStatus('idle'), 3000);
                     console.log('[MQTT] SYNC_FROM_NODE dispatched — gpios:',
                         partialData.gpios?.length ?? 0, 'schedules:', partialData.schedules?.length ?? 0);
+                }
+                return;
+            }
+
+            // ── readSensor response — value + timestamp for a single sensor ──
+            if (parsed?.type === 'response' && parsed?.action === 'readSensor') {
+                if (!selectedFarm) return;
+
+                const payload = parsed.payload ?? {};
+                const sensor = state.sensors.find(
+                    (s) => s.name === payload.sensorName && s.farmId === selectedFarm.id
+                );
+
+                if (sensor) {
+                    // DHT-11/DHT-22: payload traz temperature+humidity juntos (value = temperatura, secondaryValue = umidade)
+                    const value = payload.temperature !== undefined ? payload.temperature : payload.value;
+                    const secondaryValue = payload.humidity !== undefined ? payload.humidity : undefined;
+
+                    dispatch({
+                        type: 'ADD_SENSOR_READING',
+                        payload: {
+                            sensorId: sensor.id,
+                            reading: {
+                                sensorId: sensor.id,
+                                value,
+                                secondaryValue,
+                                timestamp: parsed.timestamp ?? new Date().toISOString(),
+                            },
+                        },
+                    });
+                    console.log('[MQTT] readSensor response applied:', sensor.name, value, secondaryValue);
+
+                    // Resolve pending sensor reading promise
+                    const pending = pendingSensorReadingsRef.current.get(sensor.name);
+                    if (pending) {
+                        clearTimeout(pending.timeout);
+                        pending.resolve();
+                        pendingSensorReadingsRef.current.delete(sensor.name);
+                    }
                 }
                 return;
             }
@@ -296,11 +337,11 @@ export const MQTTProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
      */
     const publishGpioCommand = async (
         mqttAction: 'create' | 'update' | 'delete' | 'deleteAll' | 'getAll',
-        equipType: 'pump' | 'sector',
+        equipType: 'pump' | 'sector' | 'sensor',
         equipament: string,
         topic: string,
         farmName: string,
-        opts?: { nodeId?: number; gpioPin?: number; newName?: string }
+        opts?: { nodeId?: number; gpioPin?: number; echoPin?: number; newName?: string; sensorType?: SensorHardware }
     ): Promise<void> => {
         const message = {
             farmId: farmName,
@@ -311,9 +352,11 @@ export const MQTTProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
                 nodeId: opts?.nodeId ?? 1,
                 type: equipType,
                 equipament,
-                state: '',
+                // "state" é reaproveitado para o tipo de hardware do sensor ("dht11"/"dht22"/"hcsr04"/"analog")
+                state: opts?.sensorType ?? '',
                 start: opts?.gpioPin !== undefined ? String(opts.gpioPin) : '',
                 stop: opts?.newName ?? '',
+                echoPin: opts?.echoPin !== undefined ? String(opts.echoPin) : '',
             },
         };
         await mqttService.publish(topic, JSON.stringify(message));
@@ -359,6 +402,54 @@ export const MQTTProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
         setTimeout(() => {
             setSyncStatus((prev) => (prev === 'pending' ? 'error' : prev));
         }, 10000);
+    };
+
+    /**
+     * Read a sensor value from the node
+     */
+    const readSensorValue = async (sensorName: string, topic: string): Promise<void> => {
+        const selectedFarm = state.farms.find((f) => f.id === state.selectedFarmId);
+        if (!selectedFarm) throw new Error('No farm selected');
+        if (!mqttService.isConnected()) throw new Error('MQTT not connected');
+
+        return new Promise<void>((resolve, reject) => {
+            const message = {
+                farmId: selectedFarm.name,
+                type: 'command',
+                action: 'readSensor',
+                timestamp: getTimestamp(),
+                payload: {
+                    nodeId: 1,
+                    type: '',
+                    equipament: sensorName,
+                    state: '',
+                    start: '',
+                    stop: ''
+                }
+            };
+
+            // Set up 10 second timeout
+            const timeout = setTimeout(() => {
+                pendingSensorReadingsRef.current.delete(sensorName);
+                reject(new Error(`Sensor reading timeout for ${sensorName}`));
+            }, 10000);
+
+            // Store promise handlers
+            pendingSensorReadingsRef.current.set(sensorName, {
+                resolve,
+                reject,
+                timeout,
+            });
+
+            // Publish the message
+            mqttService.publish(topic, JSON.stringify(message))
+                .then(() => console.log('[MQTT] readSensor sent for:', sensorName))
+                .catch((err) => {
+                    clearTimeout(timeout);
+                    pendingSensorReadingsRef.current.delete(sensorName);
+                    reject(err);
+                });
+        });
     };
 
     /**
@@ -500,6 +591,7 @@ export const MQTTProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
                 publishSchedule,
                 publishDeleteSchedule,
                 publishGetAll,
+                readSensorValue,
                 publishDeleteAllGpios,
                 publishDeleteAllSchedules,
                 subscribeToSensor,
