@@ -1,7 +1,8 @@
 import React, { createContext, useContext, useEffect, useRef, useState, ReactNode } from 'react';
+import { Alert } from 'react-native';
 import { mqttService } from '../services/mqttService';
 import { useApp } from './AppContext';
-import { MQTTConfig, Schedule, NodeSyncPayload, LogEntry, LogLevel, SensorHardware } from '../types';
+import { MQTTConfig, Schedule, NodeSyncPayload, LogEntry, LogLevel, SensorHardware, SensorRule, RelayStatePayload } from '../types';
 import { parseSensorDataMessage, parseCommandResponse } from '../utils/messageFormatter';
 import { dbService, LogCategory } from '../services/dbService';
 
@@ -29,6 +30,12 @@ interface MQTTContextType {
     subscribeToDeviceStatus: (topic: string) => Promise<void>;
     publishDeleteAllGpios: () => Promise<void>;
     publishDeleteAllSchedules: () => Promise<void>;
+    stateStatus: SyncStatus;
+    requestRelayState: () => Promise<void>;
+    rules: SensorRule[];
+    requestRules: () => Promise<void>;
+    saveRule: (mqttAction: 'create' | 'update', rule: SensorRule) => Promise<void>;
+    deleteRule: (ruleId: string) => Promise<void>;
 }
 
 const MQTTContext = createContext<MQTTContextType | undefined>(undefined);
@@ -36,6 +43,14 @@ const MQTTContext = createContext<MQTTContextType | undefined>(undefined);
 export const MQTTProvider: React.FC<{ children: ReactNode }> = ({ children }) => {
     const { state, dispatch } = useApp();
     const [syncStatus, setSyncStatus] = useState<SyncStatus>('idle');
+    const [stateStatus, setStateStatus] = useState<SyncStatus>('idle');
+    const [rules, setRules] = useState<SensorRule[]>([]);
+    const stateTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+    // As regras pertencem ao mestre da fazenda selecionada
+    useEffect(() => {
+        setRules([]);
+    }, [state.selectedFarmId]);
     const pendingSensorReadingsRef = useRef<Map<string, { resolve: () => void; reject: (err: Error) => void; timeout: ReturnType<typeof setTimeout> }>>(new Map());
 
     useEffect(() => {
@@ -73,6 +88,45 @@ export const MQTTProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
                     console.log('[MQTT] SYNC_FROM_NODE dispatched — gpios:',
                         partialData.gpios?.length ?? 0, 'schedules:', partialData.schedules?.length ?? 0);
                 }
+                return;
+            }
+
+            // ── estado real dos relés ────────────────────────────────────────
+            if (parsed?.type === 'response' && parsed?.action === 'getState') {
+                if (!selectedFarm) return;
+
+                const data = (parsed.payload ?? {}) as RelayStatePayload;
+                const notConfigured: string[] = [];
+
+                for (const item of data.items ?? []) {
+                    const status = item.state === 'on' || item.state === 'off' ? item.state : 'unknown';
+                    if (item.state === 'not_configured') notConfigured.push(item.equipament);
+
+                    const list = item.type === 'pump' ? state.pumps : state.sectors;
+                    const device = list.find((d) => d.name === item.equipament && d.farmId === selectedFarm.id);
+                    if (!device) continue;
+
+                    dispatch({
+                        type: item.type === 'pump' ? 'UPDATE_PUMP_STATUS' : 'UPDATE_SECTOR_STATUS',
+                        payload: { id: device.id, status },
+                    });
+                }
+
+                if (stateTimeoutRef.current) clearTimeout(stateTimeoutRef.current);
+                setStateStatus('done');
+                setTimeout(() => setStateStatus('idle'), 3000);
+
+                const offline = (data.nodes ?? []).filter((n) => !n.online).map((n) => n.nodeId);
+                const warnings: string[] = [];
+                if (offline.length) warnings.push(`Nó sem resposta: ${offline.join(', ')}. Os relés dele ficaram como desconhecidos.`);
+                if (notConfigured.length) warnings.push(`Não cadastrado no nó: ${notConfigured.join(', ')}.`);
+                if (warnings.length) Alert.alert('Status dos relés', warnings.join('\n\n'));
+                return;
+            }
+
+            // ── lista de regras (resposta a qualquer mudança) ────────────────
+            if (parsed?.type === 'response' && parsed?.action === 'getRules') {
+                if (Array.isArray(parsed.payload?.rules)) setRules(parsed.payload.rules);
                 return;
             }
 
@@ -571,6 +625,35 @@ export const MQTTProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
         await mqttService.publish(topic, JSON.stringify(message));
     };
 
+    const publishToFarm = async (type: string, action: string, payload: object): Promise<void> => {
+        const selectedFarm = state.farms.find((f) => f.id === state.selectedFarmId);
+        if (!selectedFarm) throw new Error('No farm selected');
+        if (!mqttService.isConnected()) throw new Error('MQTT not connected');
+
+        await mqttService.publish(
+            selectedFarm.mqttTopic,
+            JSON.stringify({ farmId: selectedFarm.name, type, action, timestamp: getTimestamp(), payload })
+        );
+    };
+
+    const requestRelayState = async (): Promise<void> => {
+        setStateStatus('pending');
+        if (stateTimeoutRef.current) clearTimeout(stateTimeoutRef.current);
+        // O mestre consulta um nó de cada vez: a resposta pode demorar
+        stateTimeoutRef.current = setTimeout(() => setStateStatus('error'), 30000);
+        try {
+            await publishToFarm('command', 'getState', {});
+        } catch (error) {
+            clearTimeout(stateTimeoutRef.current);
+            setStateStatus('error');
+            throw error;
+        }
+    };
+
+    const requestRules = () => publishToFarm('rule', 'getAll', {});
+    const saveRule = (mqttAction: 'create' | 'update', rule: SensorRule) => publishToFarm('rule', mqttAction, rule);
+    const deleteRule = (ruleId: string) => publishToFarm('rule', 'delete', { ruleId });
+
     const subscribeToSensor = async (topic: string): Promise<void> => {
         await mqttService.subscribe(topic);
     };
@@ -596,6 +679,12 @@ export const MQTTProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
                 publishDeleteAllSchedules,
                 subscribeToSensor,
                 subscribeToDeviceStatus,
+                stateStatus,
+                requestRelayState,
+                rules,
+                requestRules,
+                saveRule,
+                deleteRule,
             }}
         >
             {children}

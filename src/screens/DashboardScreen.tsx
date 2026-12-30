@@ -11,6 +11,7 @@ import { PumpControl } from '../components/PumpControl';
 import { SectorControl } from '../components/SectorControl';
 import { theme } from '../styles/theme';
 import { SyncButton } from '../components/SyncButton';
+import { RelayStateButton } from '../components/RelayStateButton';
 
 type RootStackParamList = {
     Dashboard: undefined;
@@ -75,6 +76,8 @@ export const DashboardScreen: React.FC<Props> = ({ navigation }) => {
             </View>
 
             <ScrollView style={styles.scrollView} contentContainerStyle={styles.content}>
+                <RelayStateButton style={{ marginBottom: theme.spacing.lg }} />
+
                 {/* Statistics */}
                 <View style={styles.statsContainer}>
                     <Card style={styles.statCard}>

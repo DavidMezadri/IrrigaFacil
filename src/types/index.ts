@@ -111,6 +111,30 @@ export interface Schedule {
   updatedAt: string;
 }
 
+/** Regra gravada no mestre: desliga o equipamento quando o sensor atinge o limite */
+export interface SensorRule {
+  ruleId: string;
+  sensor: string;
+  field: 'value' | 'humidity';
+  op: 'below' | 'above';
+  value: number;
+  target: string;
+  targetType: 'pump' | 'sector';
+  interval: number; // segundos entre leituras
+  enabled: boolean;
+}
+
+/** Resposta `action:"getState"`: estado real dos relés, lido no mestre e nos nós */
+export interface RelayStatePayload {
+  nodes: Array<{ nodeId: number; online: boolean }>;
+  items: Array<{
+    nodeId: number;
+    type: 'pump' | 'sector';
+    equipament: string;
+    state: 'on' | 'off' | 'unknown' | 'not_configured';
+  }>;
+}
+
 // MQTT Message formats
 export interface CommandMessage {
   farmId: string;
