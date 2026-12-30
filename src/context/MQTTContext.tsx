@@ -36,6 +36,7 @@ interface MQTTContextType {
     requestRules: () => Promise<void>;
     saveRule: (mqttAction: 'create' | 'update', rule: SensorRule) => Promise<void>;
     deleteRule: (ruleId: string) => Promise<void>;
+    publishDeleteAllRules: () => Promise<void>;
 }
 
 const MQTTContext = createContext<MQTTContextType | undefined>(undefined);
@@ -44,13 +45,19 @@ export const MQTTProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
     const { state, dispatch } = useApp();
     const [syncStatus, setSyncStatus] = useState<SyncStatus>('idle');
     const [stateStatus, setStateStatus] = useState<SyncStatus>('idle');
-    const [rules, setRules] = useState<SensorRule[]>([]);
+    const rules = (state.selectedFarmId && state.rules[state.selectedFarmId]) || [];
     const stateTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-    // As regras pertencem ao mestre da fazenda selecionada
-    useEffect(() => {
-        setRules([]);
-    }, [state.selectedFarmId]);
+    // Respostas que a sincronização geral ainda espera: só termina quando todas chegarem
+    const pendingSyncRef = useRef<Set<'gpios' | 'schedules' | 'rules'>>(new Set());
+    const syncTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+    const markSynced = (part: 'gpios' | 'schedules' | 'rules') => {
+        if (!pendingSyncRef.current.delete(part) || pendingSyncRef.current.size > 0) return;
+        if (syncTimeoutRef.current) clearTimeout(syncTimeoutRef.current);
+        setSyncStatus('done');
+        setTimeout(() => setSyncStatus((prev) => (prev === 'done' ? 'idle' : prev)), 3000);
+    };
     const pendingSensorReadingsRef = useRef<Map<string, { resolve: () => void; reject: (err: Error) => void; timeout: ReturnType<typeof setTimeout> }>>(new Map());
 
     useEffect(() => {
@@ -83,8 +90,8 @@ export const MQTTProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
                         type: 'SYNC_FROM_NODE',
                         payload: { farmId: selectedFarm.id, data: partialData },
                     });
-                    setSyncStatus('done');
-                    setTimeout(() => setSyncStatus('idle'), 3000);
+                    if (partialData.gpios !== undefined) markSynced('gpios');
+                    if (partialData.schedules !== undefined) markSynced('schedules');
                     console.log('[MQTT] SYNC_FROM_NODE dispatched — gpios:',
                         partialData.gpios?.length ?? 0, 'schedules:', partialData.schedules?.length ?? 0);
                 }
@@ -126,7 +133,10 @@ export const MQTTProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
 
             // ── lista de regras (resposta a qualquer mudança) ────────────────
             if (parsed?.type === 'response' && parsed?.action === 'getRules') {
-                if (Array.isArray(parsed.payload?.rules)) setRules(parsed.payload.rules);
+                if (selectedFarm && Array.isArray(parsed.payload?.rules)) {
+                    dispatch({ type: 'SET_FARM_RULES', payload: { farmId: selectedFarm.id, rules: parsed.payload.rules } });
+                    markSynced('rules');
+                }
                 return;
             }
 
@@ -426,6 +436,8 @@ export const MQTTProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
         if (!mqttService.isConnected()) throw new Error('MQTT not connected');
 
         setSyncStatus('pending');
+        pendingSyncRef.current = new Set(['gpios', 'schedules', 'rules']);
+        if (syncTimeoutRef.current) clearTimeout(syncTimeoutRef.current);
 
         const topic = selectedFarm.mqttTopic;
         const farmName = selectedFarm.name;
@@ -450,10 +462,15 @@ export const MQTTProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
         };
         await mqttService.publish(topic, JSON.stringify(schedMsg));
 
+        await requestRules();
+
         console.log('[MQTT] getAll commands sent');
 
         // Timeout — if no response in 10 s mark as error
-        setTimeout(() => {
+        // (se todas já chegaram durante os envios, não há o que esperar)
+        if (pendingSyncRef.current.size === 0) return;
+        syncTimeoutRef.current = setTimeout(() => {
+            pendingSyncRef.current.clear();
             setSyncStatus((prev) => (prev === 'pending' ? 'error' : prev));
         }, 10000);
     };
@@ -653,6 +670,7 @@ export const MQTTProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
     const requestRules = () => publishToFarm('rule', 'getAll', {});
     const saveRule = (mqttAction: 'create' | 'update', rule: SensorRule) => publishToFarm('rule', mqttAction, rule);
     const deleteRule = (ruleId: string) => publishToFarm('rule', 'delete', { ruleId });
+    const publishDeleteAllRules = () => publishToFarm('rule', 'deleteAll', {});
 
     const subscribeToSensor = async (topic: string): Promise<void> => {
         await mqttService.subscribe(topic);
@@ -685,6 +703,7 @@ export const MQTTProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
                 requestRules,
                 saveRule,
                 deleteRule,
+                publishDeleteAllRules,
             }}
         >
             {children}

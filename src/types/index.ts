@@ -189,6 +189,7 @@ export interface AppState {
   sensors: Sensor[];
   sensorReadings: { [sensorId: string]: SensorReading[] };
   schedules: Schedule[];
+  rules: { [farmId: string]: SensorRule[] };
   mqttConnected: boolean;
   logEntries: LogEntry[];  // log messages from the log topic
   brokerConfig: MQTTConfig | null;
@@ -220,6 +221,8 @@ export type AppAction =
   | { type: 'UPDATE_SCHEDULE'; payload: Schedule }
   | { type: 'DELETE_SCHEDULE'; payload: string }
   | { type: 'TOGGLE_SCHEDULE_ENABLED'; payload: { scheduleId: string; enabled: boolean } }
+  | { type: 'SET_RULES'; payload: { [farmId: string]: SensorRule[] } }
+  | { type: 'SET_FARM_RULES'; payload: { farmId: string; rules: SensorRule[] } }
   | { type: 'SYNC_FROM_NODE'; payload: { farmId: string; data: NodeSyncPayload } }
   | { type: 'ADD_LOG_ENTRY'; payload: LogEntry }
   | { type: 'CLEAR_LOGS' }

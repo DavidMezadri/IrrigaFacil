@@ -1,5 +1,5 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { Farm, Pump, Sector, Sensor, Schedule } from '../types';
+import { Farm, Pump, Sector, Sensor, Schedule, SensorRule } from '../types';
 
 const STORAGE_KEYS = {
     FARMS: '@IrrigaFacil:farms',
@@ -8,6 +8,7 @@ const STORAGE_KEYS = {
     SENSORS: '@IrrigaFacil:sensors',
     SELECTED_FARM: '@IrrigaFacil:selectedFarm',
     SCHEDULES: '@IrrigaFacil:schedules',
+    RULES: '@IrrigaFacil:rules',
     BROKER_CONFIG: '@IrrigaFacil:brokerConfig',
 };
 
@@ -141,6 +142,26 @@ export const loadSchedules = async (): Promise<Schedule[]> => {
     } catch (error) {
         console.error('Error loading schedules:', error);
         return [];
+    }
+};
+
+// Condições (regras de sensor), por fazenda
+export const saveRules = async (rules: { [farmId: string]: SensorRule[] }): Promise<void> => {
+    try {
+        await AsyncStorage.setItem(STORAGE_KEYS.RULES, JSON.stringify(rules));
+    } catch (error) {
+        console.error('Error saving rules:', error);
+        throw error;
+    }
+};
+
+export const loadRules = async (): Promise<{ [farmId: string]: SensorRule[] }> => {
+    try {
+        const data = await AsyncStorage.getItem(STORAGE_KEYS.RULES);
+        return data ? JSON.parse(data) : {};
+    } catch (error) {
+        console.error('Error loading rules:', error);
+        return {};
     }
 };
 

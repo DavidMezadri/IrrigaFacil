@@ -1,4 +1,4 @@
-import React, { useEffect } from 'react';
+import React from 'react';
 import { View, Text, StyleSheet, FlatList, TouchableOpacity, Alert, Switch } from 'react-native';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { useApp } from '../context/AppContext';
@@ -19,10 +19,6 @@ export const RulesList: React.FC<RulesListProps> = ({ onEdit }) => {
     const { rules, requestRules, saveRule, deleteRule, isConnected } = useMQTT();
 
     const refresh = () => requestRules().catch((e) => Alert.alert('Erro', `Falha ao pedir as condições: ${e}`));
-
-    useEffect(() => {
-        if (isConnected) refresh();
-    }, [isConnected, state.selectedFarmId]);
 
     const requireConnection = (): boolean => {
         if (!isConnected) Alert.alert('Sem conexão', 'Conecte ao broker MQTT antes de alterar uma condição.');

@@ -12,6 +12,7 @@ const initialState: AppState = {
     sensors: [],
     sensorReadings: {},
     schedules: [],
+    rules: {},
     mqttConnected: false,
     logEntries: [],
     brokerConfig: null,
@@ -167,6 +168,12 @@ const appReducer = (state: AppState, action: AppAction): AppState => {
                         : s
                 ),
             };
+
+        case 'SET_RULES':
+            return { ...state, rules: action.payload };
+
+        case 'SET_FARM_RULES':
+            return { ...state, rules: { ...state.rules, [action.payload.farmId]: action.payload.rules } };
 
         case 'SYNC_FROM_NODE': {
             const { farmId, data } = action.payload;
@@ -329,12 +336,13 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
     useEffect(() => {
         const loadData = async () => {
             try {
-                const [farms, pumps, sectors, sensors, schedules, selectedFarmId, brokerConfig] = await Promise.all([
+                const [farms, pumps, sectors, sensors, schedules, rules, selectedFarmId, brokerConfig] = await Promise.all([
                     StorageService.loadFarms(),
                     StorageService.loadPumps(),
                     StorageService.loadSectors(),
                     StorageService.loadSensors(),
                     StorageService.loadSchedules(),
+                    StorageService.loadRules(),
                     StorageService.loadSelectedFarm(),
                     StorageService.loadBrokerConfig(),
                 ]);
@@ -344,6 +352,7 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
                 dispatch({ type: 'SET_SECTORS', payload: sectors });
                 dispatch({ type: 'SET_SENSORS', payload: sensors });
                 dispatch({ type: 'SET_SCHEDULES', payload: schedules });
+                dispatch({ type: 'SET_RULES', payload: rules });
                 if (selectedFarmId) {
                     dispatch({ type: 'SELECT_FARM', payload: selectedFarmId });
                 }
@@ -378,6 +387,10 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
     useEffect(() => {
         StorageService.saveSchedules(state.schedules).catch(console.error);
     }, [state.schedules]);
+
+    useEffect(() => {
+        StorageService.saveRules(state.rules).catch(console.error);
+    }, [state.rules]);
 
     useEffect(() => {
         StorageService.saveSelectedFarm(state.selectedFarmId).catch(console.error);

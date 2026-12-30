@@ -25,7 +25,7 @@ type Props = NativeStackScreenProps<RootStackParamList, 'Dashboard'>;
 
 export const DashboardScreen: React.FC<Props> = ({ navigation }) => {
     const { state, dispatch, getSelectedFarm, getFarmPumps, getFarmSectors, getFarmSensors, getLatestSensorReading } = useApp();
-    const { isConnected, publishDeleteAllGpios, publishDeleteAllSchedules } = useMQTT();
+    const { isConnected, publishDeleteAllGpios, publishDeleteAllSchedules, publishDeleteAllRules } = useMQTT();
 
     const selectedFarm = getSelectedFarm();
 
@@ -243,6 +243,42 @@ export const DashboardScreen: React.FC<Props> = ({ navigation }) => {
                         <View style={styles.dangerCardContent}>
                             <Text style={styles.dangerCardTitle}>Excluir Todos Schedules</Text>
                             <Text style={styles.dangerCardDesc}>Remove todos os agendamentos do nó</Text>
+                        </View>
+                        <MaterialCommunityIcons
+                            name="chevron-right"
+                            size={20}
+                            color={!isConnected ? theme.colors.textMuted : theme.colors.error}
+                        />
+                    </TouchableOpacity>
+
+                    <TouchableOpacity
+                        style={[styles.dangerCard, !isConnected && styles.dangerCardDisabled]}
+                        activeOpacity={0.7}
+                        onPress={() => {
+                            if (!isConnected) {
+                                Alert.alert('Sem Conexão', 'Conecte-se ao broker MQTT antes de executar esta ação.');
+                                return;
+                            }
+                            Alert.alert(
+                                '⚠️ Excluir Todas as Condições',
+                                'Todas as condições de desligamento por sensor serão removidas do mestre. Equipamentos ligados deixam de ser vigiados pelos sensores.\n\nDeseja continuar?',
+                                [
+                                    { text: 'Cancelar', style: 'cancel' },
+                                    {
+                                        text: 'Excluir Tudo',
+                                        style: 'destructive',
+                                        onPress: () => publishDeleteAllRules().catch(console.error),
+                                    }
+                                ]
+                            );
+                        }}
+                    >
+                        <View style={styles.dangerCardIcon}>
+                            <MaterialCommunityIcons name="tune-variant" size={22} color={theme.colors.error} />
+                        </View>
+                        <View style={styles.dangerCardContent}>
+                            <Text style={styles.dangerCardTitle}>Excluir Todas as Condições</Text>
+                            <Text style={styles.dangerCardDesc}>Remove as regras de sensor do mestre</Text>
                         </View>
                         <MaterialCommunityIcons
                             name="chevron-right"
