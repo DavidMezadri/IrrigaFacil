@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import {
     View,
     Text,
@@ -14,6 +14,7 @@ import { useApp } from '../context/AppContext';
 import { useMQTT } from '../context/MQTTContext';
 import { Button } from '../components/Button';
 import { StatusIndicator } from '../components/StatusIndicator';
+import { RulesList } from '../components/RulesList';
 import { theme } from '../styles/theme';
 import { Schedule } from '../types';
 
@@ -23,6 +24,7 @@ export const SchedulesScreen: React.FC<Props> = ({ navigation }) => {
     const { state, getSelectedFarm, getFarmSchedules, dispatch } = useApp();
     const { isConnected, publishSchedule, publishDeleteSchedule } = useMQTT();
     const selectedFarm = getSelectedFarm();
+    const [tab, setTab] = useState<'automations' | 'conditions'>('automations');
 
     if (!selectedFarm) {
         return (
@@ -145,6 +147,24 @@ export const SchedulesScreen: React.FC<Props> = ({ navigation }) => {
                 </View>
             </View>
 
+            <View style={styles.tabs}>
+                {([['automations', 'Automações'], ['conditions', 'Condições']] as const).map(([key, label]) => (
+                    <TouchableOpacity
+                        key={key}
+                        style={[styles.tab, tab === key && styles.tabActive]}
+                        onPress={() => setTab(key)}
+                        accessibilityRole="tab"
+                        accessibilityState={{ selected: tab === key }}
+                    >
+                        <Text style={[styles.tabText, tab === key && styles.tabTextActive]}>{label}</Text>
+                    </TouchableOpacity>
+                ))}
+            </View>
+
+            {tab === 'conditions' ? (
+                <RulesList onEdit={(rule) => navigation.navigate('RuleForm', { rule })} />
+            ) : (
+            <>
             <FlatList
                 data={schedules}
                 keyExtractor={(item) => item.scheduleId}
@@ -171,6 +191,8 @@ export const SchedulesScreen: React.FC<Props> = ({ navigation }) => {
                     }}
                 />
             </View>
+            </>
+            )}
         </View>
     );
 };
@@ -209,6 +231,30 @@ const styles = StyleSheet.create({
         marginLeft: theme.spacing.sm,
         fontSize: theme.fontSize.sm,
         color: theme.colors.textSecondary,
+    },
+    tabs: {
+        flexDirection: 'row',
+        borderBottomWidth: 1,
+        borderBottomColor: theme.colors.border,
+    },
+    tab: {
+        flex: 1,
+        minHeight: 48,
+        alignItems: 'center',
+        justifyContent: 'center',
+        borderBottomWidth: 2,
+        borderBottomColor: 'transparent',
+    },
+    tabActive: {
+        borderBottomColor: theme.colors.primary,
+    },
+    tabText: {
+        fontSize: theme.fontSize.md,
+        fontWeight: theme.fontWeight.medium,
+        color: theme.colors.textMuted,
+    },
+    tabTextActive: {
+        color: theme.colors.primary,
     },
     listContent: {
         padding: theme.spacing.lg,

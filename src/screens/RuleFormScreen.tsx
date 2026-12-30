@@ -74,7 +74,7 @@ export const RuleFormScreen: React.FC<Props> = ({ navigation, route }) => {
             });
             navigation.goBack();
         } catch (e) {
-            Alert.alert('Erro', `Falha ao enviar a regra: ${e}`);
+            Alert.alert('Erro', `Falha ao enviar a condição: ${e}`);
         }
     };
 
@@ -131,7 +131,7 @@ export const RuleFormScreen: React.FC<Props> = ({ navigation, route }) => {
 
             <Text style={styles.hint}>
                 Desliga após 2 leituras seguidas na condição, ou 3 leituras sem resposta. Não religa sozinho.
-                A regra começa a valer no próximo acionamento do equipamento.
+                A condição começa a valer no próximo acionamento do equipamento.
             </Text>
 
             <Button title="Salvar" onPress={handleSave} />

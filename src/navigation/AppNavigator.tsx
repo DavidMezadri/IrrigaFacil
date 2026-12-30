@@ -21,7 +21,6 @@ import { SensorFormScreen } from '../screens/SensorFormScreen';
 import { SchedulesScreen } from '../screens/SchedulesScreen';
 import { ScheduleFormScreen } from '../screens/ScheduleFormScreen';
 import { LogsScreen } from '../screens/LogsScreen';
-import { RulesScreen } from '../screens/RulesScreen';
 import { RuleFormScreen } from '../screens/RuleFormScreen';
 import { useApp } from '../context/AppContext';
 
@@ -177,14 +176,9 @@ export const AppNavigator = () => {
                     options={{ title: 'Sensor' }}
                 />
                 <Stack.Screen
-                    name="Rules"
-                    component={RulesScreen as any}
-                    options={{ title: 'Regras de desligamento' }}
-                />
-                <Stack.Screen
                     name="RuleForm"
                     component={RuleFormScreen as any}
-                    options={{ title: 'Regra' }}
+                    options={{ title: 'Condição' }}
                 />
                 <Stack.Screen
                     name="ScheduleForm"

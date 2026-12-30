@@ -91,12 +91,6 @@ export const SensorsScreen: React.FC<Props> = ({ navigation }) => {
             />
 
             <View style={styles.footer}>
-                <Button
-                    title="Regras de desligamento"
-                    variant="secondary"
-                    onPress={() => navigation.navigate('Rules')}
-                    style={{ marginBottom: theme.spacing.sm }}
-                />
                 <Button title="➕ Adicionar Sensor" onPress={() => navigation.navigate('SensorForm', {})} />
             </View>
         </View>
@@ -126,7 +120,7 @@ const styles = StyleSheet.create({
     },
     listContent: {
         padding: theme.spacing.lg,
-        paddingBottom: 170,
+        paddingBottom: 100,
     },
     actions: {
         flexDirection: 'row',
