@@ -14,10 +14,11 @@ export const StatusIndicator: React.FC<StatusIndicatorProps> = ({ status, size =
             case 'on':
                 return theme.colors.success;
             case 'disconnected':
-            case 'off':
                 return theme.colors.deviceOff;
+            case 'off':
+                return theme.colors.error;
             case 'unknown':
-                return theme.colors.warning;
+                return theme.colors.deviceOff;
             default:
                 return theme.colors.textMuted;
         }

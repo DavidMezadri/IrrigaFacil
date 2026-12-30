@@ -67,7 +67,7 @@ export const PumpControl: React.FC<PumpControlProps> = ({ pump, onEdit, onDelete
             {/* Header: status + info + switch */}
             <View style={styles.header}>
                 <View style={styles.headerLeft}>
-                    <StatusIndicator status={pump.status} size={16} />
+                    <StatusIndicator status={pump.status} size={26} />
                     <View style={styles.iconWrapper}>
                         <MaterialCommunityIcons name="pump" size={24} color={theme.colors.text} />
                     </View>

@@ -7,6 +7,7 @@ import { Button } from '../components/Button';
 import { theme } from '../styles/theme';
 import { useMQTT } from '../context/MQTTContext';
 import { StatusIndicator } from '../components/StatusIndicator';
+import { RelayStateIconButton } from '../components/RelayStateButton';
 import { Sector } from '../types';
 
 type Props = NativeStackScreenProps<any, 'Sectors'>;
@@ -52,7 +53,10 @@ export const SectorsScreen: React.FC<Props> = ({ navigation }) => {
     return (
         <View style={styles.container}>
             <View style={styles.header}>
-                <Text style={styles.title}>Setores</Text>
+                <View style={styles.titleRow}>
+                    <Text style={styles.title}>Setores</Text>
+                    <RelayStateIconButton />
+                </View>
                 <View style={styles.connectionInfo}>
                     <Text style={styles.subtitle}>{selectedFarm.name}</Text>
                     <View style={styles.connectionStatus}>
@@ -99,6 +103,11 @@ const styles = StyleSheet.create({
         paddingTop: theme.spacing.xl,
         borderBottomWidth: 1,
         borderBottomColor: theme.colors.border,
+    },
+    titleRow: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        justifyContent: 'space-between',
     },
     title: {
         fontSize: theme.fontSize.xxl,

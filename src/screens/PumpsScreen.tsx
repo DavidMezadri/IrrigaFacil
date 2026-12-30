@@ -6,6 +6,7 @@ import { PumpControl } from '../components/PumpControl';
 import { Button } from '../components/Button';
 import { theme } from '../styles/theme';
 import { StatusIndicator } from '../components/StatusIndicator';
+import { RelayStateIconButton } from '../components/RelayStateButton';
 import { useMQTT } from '../context/MQTTContext';
 import { Pump } from '../types';
 
@@ -52,7 +53,10 @@ export const PumpsScreen: React.FC<Props> = ({ navigation }) => {
     return (
         <View style={styles.container}>
             <View style={styles.header}>
-                <Text style={styles.title}>Bombas</Text>
+                <View style={styles.titleRow}>
+                    <Text style={styles.title}>Bombas</Text>
+                    <RelayStateIconButton />
+                </View>
                 <View style={styles.connectionInfo}>
                     <Text style={styles.subtitle}>{selectedFarm.name}</Text>
                     <View style={styles.connectionStatus}>
@@ -108,6 +112,11 @@ const styles = StyleSheet.create({
         paddingTop: theme.spacing.xl,
         borderBottomWidth: 1,
         borderBottomColor: theme.colors.border,
+    },
+    titleRow: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        justifyContent: 'space-between',
     },
     title: {
         fontSize: theme.fontSize.xxl,

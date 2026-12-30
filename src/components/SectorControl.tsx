@@ -67,7 +67,7 @@ export const SectorControl: React.FC<SectorControlProps> = ({ sector, onEdit, on
             {/* Header: status + info + switch */}
             <View style={styles.header}>
                 <View style={styles.headerLeft}>
-                    <StatusIndicator status={sector.status} size={16} />
+                    <StatusIndicator status={sector.status} size={26} />
                     <View style={styles.iconWrapper}>
                         <MaterialCommunityIcons name="faucet" size={24} color={theme.colors.text} />
                     </View>
