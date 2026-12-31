@@ -100,10 +100,10 @@ export const BrokerConfigScreen: React.FC<Props> = ({ navigation }) => {
                     </TouchableOpacity>
 
                     <Button
-                        title="Preencher test.mosquitto.org"
+                        title="Preencher broker de teste (HiveMQ)"
                         onPress={() => {
-                            setBrokerUrl('ws://test.mosquitto.org/mqtt');
-                            setPort('8080');
+                            setBrokerUrl('ws://broker.hivemq.com/mqtt');
+                            setPort('8000');
                             setUsername('');
                             setPassword('');
                         }}
